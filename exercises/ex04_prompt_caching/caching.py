@@ -25,13 +25,21 @@ def expected_request_cost(model, prefix_tokens, suffix_tokens, output_tokens, hi
     - suffix luôn tính giá input thường; output tính giá output.
     """
     # TODO 1
-    raise NotImplementedError("TODO 1: expected_request_cost")
-
+    if hit_rate is None:
+        cost = (prefix_tokens + suffix_tokens) * PRICES[model]["input"] + output_tokens * PRICES[model]["output"]
+        return cost / MTOK
+    else:
+        read_cost = prefix_tokens * PRICES[model]["input"] * CACHE_READ_MULT[model]
+        write_cost = prefix_tokens * PRICES[model]["input"] * CACHE_WRITE_MULT[ttl]
+        suffix_cost = suffix_tokens * PRICES[model]["input"]
+        output_cost = output_tokens * PRICES[model]["output"]
+        expected_cost = hit_rate * read_cost + (1 - hit_rate) * write_cost + suffix_cost + output_cost
+        return expected_cost / MTOK
 
 def monthly_cost(cost_per_request, requests_per_day, days=30):
     """Cost một tháng."""
     # TODO 2
-    raise NotImplementedError("TODO 2: monthly_cost")
+    return cost_per_request * requests_per_day * days
 
 
 def break_even_hit_rate(model, ttl="5m"):
@@ -42,7 +50,10 @@ def break_even_hit_rate(model, ttl="5m"):
     Giải ra h theo write_mult (CACHE_WRITE_MULT[ttl]) và read_mult (CACHE_READ_MULT[model]).
     """
     # TODO 3
-    raise NotImplementedError("TODO 3: break_even_hit_rate")
+    read_mult = CACHE_READ_MULT[model]
+    write_mult = CACHE_WRITE_MULT[ttl]
+    h = (1 - write_mult) / (read_mult - write_mult)
+    return h
 
 
 def build_prompt(order_id: str, stable_first: bool = True):
@@ -61,7 +72,13 @@ def build_prompt(order_id: str, stable_first: bool = True):
 def shared_prefix_tokens(prev_segments, curr_segments):
     """Tổng tokens của các segment GIỐNG HỆT NHAU tính từ đầu prompt; dừng ở segment khác đầu tiên."""
     # TODO 4
-    raise NotImplementedError("TODO 4: shared_prefix_tokens")
+    shared = 0
+    for p, c in zip(prev_segments, curr_segments):
+        if p == c:
+            shared += p[2]  # cộng số tokens của segment giống nhau
+        else:
+            break
+    return shared
 
 
 def simulate_hits(order_ids, stable_first=True):
@@ -70,7 +87,18 @@ def simulate_hits(order_ids, stable_first=True):
     Trả về (hits, misses).
     """
     # TODO 5
-    raise NotImplementedError("TODO 5: simulate_hits")
+    cache = set()
+    hits = 0
+    misses = 0
+    for order_id in order_ids:
+        segments, breakpoint = build_prompt(order_id, stable_first)
+        cache_key = tuple(segments[:breakpoint])
+        if cache_key in cache:
+            hits += 1
+        else:
+            misses += 1
+            cache.add(cache_key)
+    return hits, misses
 
 
 if __name__ == "__main__":
